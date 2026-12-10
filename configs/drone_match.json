@@ -1,0 +1,15 @@
+{
+  "_comment": "Pixel positions of pitch landmarks in frame 0 of data/drone_match.mp4 (2560x1440), from Hough line fits of the white markings. Re-measure with tools/pick_points.py for another clip.",
+  "calibration_points": {
+    "penalty_top_left": [96.5, 306.0],
+    "penalty_top_right": [1613.7, 283.4],
+    "penalty_goalline_left": [98.8, 929.7],
+    "penalty_goalline_right": [1622.4, 898.0],
+    "goalarea_top_left": [520.4, 711.6],
+    "goalarea_top_right": [1209.9, 699.6],
+    "goalarea_goalline_left": [521.8, 920.9],
+    "goalarea_goalline_right": [1212.2, 906.5]
+  },
+  "pitch_width_m": 74.5,
+  "radar_depth_m": 40.0
+}

@@ -1,0 +1,36 @@
+frames: 499 @ 30 fps, tracks kept: 32
+pitch registration residual (px): median 1.03, p95 3.19
+ball seen in 159 frames
+track  group    frames  distance_m  top_speed_kmh
+    1  Yellow      476        19.5           12.7
+    2  Yellow      499        12.6            5.8
+    3  Pink        379        58.6           24.4
+    4  Yellow      466        33.6           12.9
+    5  Pink        403        64.9           22.1
+    6  Yellow       85        13.4           18.1
+    7  Yellow      341        20.6           13.9
+    8  Yellow      115        13.5           14.9
+    9  Pink         26         5.0           18.8
+   10  Yellow      493        27.5           12.5
+   11  Yellow      493        18.9           11.1
+   12  Pink        466        49.7           19.4
+   13  Pink        167         9.8           13.7
+   14  Keeper      393        13.3            8.0
+   15  Yellow      488        23.5           10.4
+   16  Yellow      475        29.8           11.7
+   17  Keeper      484        15.1            5.6
+   18  Yellow      434        27.2           18.6
+   19  Yellow       29         9.7           16.3
+   20  Pink        179        34.4           27.4
+   21  Pink        304        42.9           22.8
+   22  Pink        209        36.0           22.7
+   23  Pink        104        23.2           24.7
+   24  Pink        258        36.3           23.6
+   25  Pink         94        23.1           24.9
+   26  Pink        272        55.8           26.8
+   27  Pink         68        16.3           24.3
+   28  Pink        236        38.6           22.7
+   29  Pink        204        31.0           19.3
+   30  Yellow      130         8.1            7.6
+   31  Pink         48         1.2            3.4
+   32  Pink         31         2.9           14.3

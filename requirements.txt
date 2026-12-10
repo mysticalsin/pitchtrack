@@ -1,0 +1,8 @@
+ultralytics==8.4.233
+supervision==0.33.2
+opencv-python==5.1.0.95
+scikit-learn==1.10.0
+numpy==2.5.5
+lap==0.5.14
+pillow==13.0.0
+pytest==9.*  # tests only

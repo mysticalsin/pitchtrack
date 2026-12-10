@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/
+data/*.mp4
+weights/*.pt
+outputs/*.pkl
+outputs/*.mp4
+outputs/report.*
+outputs/stdout.txt
+outputs/stderr.txt
