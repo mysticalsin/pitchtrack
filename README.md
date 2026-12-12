@@ -5,6 +5,8 @@
 PitchTrack takes a moving top-down drone shot of a football match and produces, for every player:
 an ID that persists over time, a team, a position on the pitch in metres, speed in km/h and
 distance covered. It renders an annotated video with a live top-down radar.
+It also asks a what-if for every runner: could a defender have cut them off by flying a
+[dragonfly's interception line](#dragonfly-interception) instead of chasing, and how much sooner?
 
 ![PitchTrack demo](docs/demo.gif)
 
@@ -76,10 +78,52 @@ from the box to the corner flag.
 
 Full per-player table: [`outputs/summary.txt`](outputs/summary.txt).
 
-Outputs (in `outputs/`): `pitchtrack_16x9.mp4`, `pitchtrack_9x16.mp4`, `tracks.csv`
+Outputs (in `outputs/`): `pitchtrack_16x9.mp4`, `pitchtrack_9x16.mp4`, `tracks.csv`, `intercepts.csv`
 (frame, track, team, x/y in metres, speed), `summary.txt`, `trajectories.png`, `heatmaps.png`.
 
 ![trajectories](outputs/trajectories.png)
+
+## Dragonfly interception
+
+![dragonfly line vs chasing](docs/dragonfly_16x9.jpg)
+
+A dragonfly does not fly at where its prey *is*. It predicts where the prey is going, turns onto
+that collision course, and then keeps the prey at a fixed bearing: if the line of sight starts to
+rotate, it turns by a multiple of that rotation. Constant bearing plus shrinking range means
+contact. Engineers call it proportional navigation; guided missiles use the same law.
+
+`pitchtrack/intercept.py` turns this into a what-if for every runner on the clip. A virtual
+defender starts from a real defender's position, runs at 25 km/h against the runner's **real
+tracked path**, and tries two strategies:
+
+| Strategy | Rule |
+|---|---|
+| Chasing (pure pursuit) | always run straight at where the runner is now |
+| Dragonfly line | 1. **predict**: head for the constant-velocity intercept point<br>2. **lock**: hold the bearing to the runner constant<br>3. **correct**: when the runner turns, turn by 4x the line-of-sight rotation |
+
+Both strategies see only the runner's present position and velocity at each step, never the
+future: the runner's velocity comes from the last 0.5 s only (a test checks that changing later
+positions does not change it). "Caught" means within 1 m inside 3 s. A runner is a player at
+14 km/h or faster; the defender is an opponent who starts 3 to 20 m away (closer is marking, not
+intercepting). Each frame of each such pair is one "moment": 8,562 moments from 123
+runner/defender pairings (632 separate episodes). Percentages are over moments, so a long
+episode counts more than a short one.
+
+| Runs on this clip | Moments | Dragonfly line | Chasing | Only the dragonfly line |
+|---|---|---|---|---|
+| All | 8,562 | 30% | 18% | 12% |
+| Runner coming towards the defender (<45°) | 743 | 100% | 55% | 44% |
+| Crossing (45 to 135°) | 3,636 | 40% | 23% | 18% |
+| Running away (>135°) | 4,183 | 8% | 8% | 1% |
+
+Chasing caught a runner the dragonfly line missed in one moment out of 8,562. When both catch, the dragonfly
+line is a little sooner (median 0.10 s, up to 1.5 s). The real gain is the runs chasing never
+closes: a runner coming at a defender at an angle turns a chaser into a tail-chaser at equal
+speed, while the dragonfly line cuts across. Running away, geometry gives both the same answer.
+
+The video shows one pair per moment, picked where the two strategies differ most, so the picture
+is the clearest case, not a typical one. Every pair is in `outputs/intercepts.csv` and the table
+above is computed from all of them.
 
 ## Run it
 
@@ -108,6 +152,12 @@ click the landmarks it asks for, then check the overlay with `tools/check_calibr
 - Pitch width is measured from one touchline (about 74.5 m); positions along the width beyond
   the penalty area depend on it.
 - Tested on one 16-second clip. Numbers above describe that clip, not a benchmark.
+- The interception what-if assumes a defender at a constant 25 km/h with instant turns and no
+  acceleration, and treats the runner's tracked path as given (the runner does not react).
+  It compares two strategies fairly; it does not say what a real defender should have done.
+  Where a track has a short gap, the runner's path is interpolated between detections; that
+  shapes the runner's path for both strategies equally.
+  Much of the clip is the goal celebration, so most runs there are celebrations, not attacks.
 
 ## Credits
 

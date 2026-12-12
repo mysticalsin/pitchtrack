@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .analyze import Analysis
+from .intercept import Intercept
 from .pitch import Pitch, Radar
 
 BG = (17, 15, 13)  # BGR, near-black
@@ -17,6 +18,8 @@ CARD = (34, 30, 27)
 MUTED = (150, 150, 150)
 WHITE = (245, 245, 245)
 BALL = (60, 230, 255)
+DRAGONFLY = (255, 210, 0)  # sky blue: the dragonfly line
+CHASE = (205, 205, 205)  # light grey, dashed: chasing
 
 _FONT_CANDIDATES = {
     "bold": ["/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf", "/System/Library/Fonts/SFNS.ttf",
@@ -43,6 +46,19 @@ def text(img: np.ndarray, items: list[tuple]) -> np.ndarray:
     return cv2.cvtColor(np.asarray(pil), cv2.COLOR_RGB2BGR)
 
 
+def dashed(img, pts: np.ndarray, colour, thickness: int, dash: float = 14.0) -> None:
+    """Polyline drawn as dashes of `dash` pixels."""
+    pts = np.asarray(pts, float)
+    if len(pts) < 2:
+        return
+    seg = np.hypot(*np.diff(pts, axis=0).T)
+    s = np.r_[0, np.cumsum(seg)]
+    for a in np.arange(0, s[-1], 2 * dash):
+        b = min(a + dash, s[-1])
+        u = np.c_[np.interp(np.linspace(a, b, 6), s, pts[:, 0]), np.interp(np.linspace(a, b, 6), s, pts[:, 1])]
+        cv2.polylines(img, [u.astype(np.int32)], False, colour, thickness, cv2.LINE_AA)
+
+
 def card(img, x1, y1, x2, y2, colour=CARD, r=14):
     cv2.rectangle(img, (x1 + r, y1), (x2 - r, y2), colour, -1)
     cv2.rectangle(img, (x1, y1 + r), (x2, y2 - r), colour, -1)
@@ -51,8 +67,11 @@ def card(img, x1, y1, x2, y2, colour=CARD, r=14):
 
 
 class Renderer:
-    def __init__(self, a: Analysis, pitch: Pitch, trail_s: float = 2.0, credit: str = ""):
+    def __init__(self, a: Analysis, pitch: Pitch, trail_s: float = 2.0, credit: str = "",
+                 intercepts: dict[int, Intercept] | None = None, clip_stat: str = ""):
         self.a, self.p = a, pitch
+        self.icpt = intercepts or {}
+        self.clip_stat = clip_stat
         self.trail = int(trail_s * a.fps)
         self.credit = credit
         self.radar = Radar(pitch, px_per_m=10)
@@ -87,6 +106,38 @@ class Renderer:
             out.append(c if c is not None else np.array(self.a.size) / 2)
         return np.array(out)
 
+    def name(self, t: int) -> str:
+        return self.a.names[self.a.groups.get(t, 0)]
+
+    @staticmethod
+    def secs(t: float | None) -> str:
+        return "misses" if t is None else f"{t:.1f} s"
+
+    def draw_intercept(self, img: np.ndarray, f: int, to_px, scale: float = 1.0) -> None:
+        """The what-if for this frame: runner's real path (dotted), chasing (dashed grey) and the
+        dragonfly line (solid blue) from the same defender, X where the dragonfly line catches."""
+        i = self.icpt.get(f)
+        if i is None:
+            return
+        w = lambda k: max(1, int(round(k * scale)))
+        raw = to_px
+        to_px = lambda m: (lambda q: q[np.all(np.isfinite(q), axis=1)])(np.atleast_2d(raw(m)))
+        if not len(to_px(i.dragonfly)):
+            return
+        dashed(img, to_px(i.runner), self.colour(i.target), w(2), dash=6 * scale)
+        dashed(img, to_px(i.pursuit), (30, 30, 30), w(7), dash=12 * scale)
+        dashed(img, to_px(i.pursuit), CHASE, w(4), dash=12 * scale)
+        fly = to_px(i.dragonfly).astype(np.int32)
+        cv2.polylines(img, [fly], False, (30, 30, 30), w(9), cv2.LINE_AA)
+        cv2.polylines(img, [fly], False, DRAGONFLY, w(5), cv2.LINE_AA)
+        x, y = fly[-1]
+        k = w(10)
+        for dx, dy in [(1, 1), (1, -1)]:
+            cv2.line(img, (x - k * dx, y - k * dy), (x + k * dx, y + k * dy), (30, 30, 30), w(7), cv2.LINE_AA)
+            cv2.line(img, (x - k * dx, y - k * dy), (x + k * dx, y + k * dy), DRAGONFLY, w(4), cv2.LINE_AA)
+        u, v = to_px(i.dragonfly[:1]).astype(int)[0]
+        cv2.circle(img, (u, v), w(16), DRAGONFLY, w(3), cv2.LINE_AA)
+
     # ---- the annotated camera view ------------------------------------------
     def scene(self, frame: np.ndarray, f: int) -> np.ndarray:
         img = frame.copy()
@@ -102,6 +153,7 @@ class Renderer:
                     th = 2 + int(6 * i / n)
                     cv2.line(overlay, tuple(px[i - 1]), tuple(px[i]), self.colour(t), th, cv2.LINE_AA)
         img = cv2.addWeighted(overlay, 0.75, img, 0.25, 0)
+        self.draw_intercept(img, f, lambda m: self.p.project(H, m), scale=1.6)
 
         fastest = {t for _, t in self.leaders(f, 3)}  # speed labels only for these: no clutter
         for r in self.by_frame.get(f, []):
@@ -137,6 +189,7 @@ class Renderer:
             pts = self._trail_m(t, f)
             if len(pts) > 1:
                 cv2.polylines(img, [R.to_px(pts).astype(np.int32)], False, self.colour(t), 2, cv2.LINE_AA)
+        self.draw_intercept(img, f, R.to_px, scale=0.6)
         for r in self.by_frame.get(f, []):
             t = int(r["track"])
             u, v = R.to_px(np.array([[r["px"], r["py"]]]))[0].astype(int)
@@ -178,36 +231,63 @@ class Renderer:
         items = [
             ((32, 28), "PITCHTRACK", self.f_title, WHITE, "la"),
             ((290, 34), "player tracking from drone video  ·  YOLO11 + colour segmentation  ·  ByteTrack  ·  "
-                        "camera-motion compensation  ·  pitch homography", self.f_sub, MUTED, "la"),
+                        "pitch homography  ·  dragonfly interception", self.f_sub, MUTED, "la"),
             ((1888, 40), f"t = {f / self.a.fps:4.1f} s", self.f_h, WHITE, "ra"),
             ((1322, 116), "LIVE RADAR", self.f_h, WHITE, "la"),
             ((1870, 120), "top-down, in metres", self.f_row, MUTED, "ra"),
             ((1322, 506), "FASTEST RIGHT NOW", self.f_h, WHITE, "la"),
         ]
-        y = 550
-        for v, t in self.leaders(f):
+        y = 546
+        for v, t in self.leaders(f, 3):
             cv2.circle(img, (1334, y + 12), 9, self.colour(t), -1, cv2.LINE_AA)
             items += [((1354, y), f"#{t}", self.f_row, WHITE, "la"),
-                      ((1420, y), self.a.names[self.a.groups.get(t, 0)], self.f_row, MUTED, "la"),
+                      ((1420, y), self.name(t), self.f_row, MUTED, "la"),
                       ((1700, y), f"{v:4.1f} km/h", self.f_row, WHITE, "ra"),
                       ((1870, y), f"{self.a.distance_m.get(t, 0):3.0f} m run", self.f_row, MUTED, "ra")]
-            y += 46
-        x = 56
+            y += 36
+        cv2.line(img, (1322, 656), (1870, 656), (60, 56, 52), 1, cv2.LINE_AA)
+        items += [((1322, 668), "DRAGONFLY INTERCEPT", self.f_h, WHITE, "la"),
+                  ((1870, 672), "what-if, defender at 25 km/h", self.f_small, MUTED, "ra")]
+        i = self.icpt.get(f)
+        if i is not None:
+            cv2.circle(img, (1334, 718), 9, self.colour(i.chaser), -1, cv2.LINE_AA)
+            cv2.circle(img, (1334 + 300, 718), 9, self.colour(i.target), -1, cv2.LINE_AA)
+            cv2.line(img, (1322, 752), (1352, 752), DRAGONFLY, 5, cv2.LINE_AA)
+            dashed(img, np.array([[1600, 752], [1640, 752]]), CHASE, 4, dash=8)
+            items += [((1354, 706), f"#{i.chaser} {self.name(i.chaser)}  cuts off", self.f_row, WHITE, "la"),
+                      ((1654, 706), f"#{i.target} {self.name(i.target)}", self.f_row, WHITE, "la"),
+                      ((1362, 740), f"dragonfly line  {self.secs(i.t_dragonfly)}", self.f_row, WHITE, "la"),
+                      ((1652, 740), f"chasing  {self.secs(i.t_pursuit)}", self.f_row, WHITE, "la")]
+        else:
+            items.append(((1322, 722), "no runner to cut off right now", self.f_row, MUTED, "la"))
+        items.append(((1322, 772), self.clip_stat, self.f_small, MUTED, "la"))
+
         items.append(((56, 846), "WHAT YOU'RE SEEING", self.f_h, WHITE, "la"))
+        x, gap = 56, 40
         for name, cs in self.legend_items():
             for j, c in enumerate(cs):
                 cv2.circle(img, (x + 10 + 24 * j, 908), 10, c, -1, cv2.LINE_AA)
-            plural = "s" if len(cs) > 1 else ""
-            items.append(((x + 4 + 24 * len(cs), 896), name + plural, self.f_row, WHITE, "la"))
-            x += 190 + 24 * (len(cs) - 1)
-        cv2.line(img, (x + 10, 908), (x + 60, 908), WHITE, 4, cv2.LINE_AA)
-        items.append(((x + 74, 896), "last 2 s of movement", self.f_row, WHITE, "la"))
-        cv2.circle(img, (x + 380, 908), 10, BALL, 3, cv2.LINE_AA)
-        items.append(((x + 400, 896), "ball (when detected)", self.f_row, WHITE, "la"))
+            label = name + ("s" if len(cs) > 1 else "")
+            items.append(((x + 4 + 24 * len(cs), 896), label, self.f_row, WHITE, "la"))
+            x += 4 + 24 * len(cs) + int(self.f_row.getlength(label)) + gap
+        for glyph, label in [("trail", "last 2 s"), ("ball", "ball"), ("fly", "dragonfly line"),
+                             ("chase", "chasing (same defender, same speed)")]:
+            if glyph == "trail":
+                cv2.line(img, (x, 908), (x + 44, 908), WHITE, 4, cv2.LINE_AA)
+            elif glyph == "ball":
+                cv2.circle(img, (x + 12, 908), 10, BALL, 3, cv2.LINE_AA)
+            elif glyph == "fly":
+                cv2.line(img, (x, 908), (x + 44, 908), DRAGONFLY, 5, cv2.LINE_AA)
+            else:
+                dashed(img, np.array([[x, 908], [x + 44, 908]]), CHASE, 4, dash=8)
+            items.append(((x + 56, 896), label, self.f_row, WHITE, "la"))
+            x += 56 + int(self.f_row.getlength(label)) + gap
         items += [
-            ((56, 950), "Positions are in metres: the pitch is located in every frame by matching its painted lines "
-                        "to their regulation size, so speed and distance are real units.", self.f_row, MUTED, "la"),
-            ((56, 990), self.credit, self.f_small, MUTED, "la"),
+            ((56, 944), "Positions are in metres: the pitch is matched to its regulation line markings in every "
+                        "frame, so speeds and distances are real units.", self.f_row, MUTED, "la"),
+            ((56, 976), "Dragonfly line: predict where the runner is going, hold the bearing constant, turn when they "
+                        "turn. Chasing: run at where they are now. Both see only the present.", self.f_row, MUTED, "la"),
+            ((56, 1014), self.credit, self.f_small, MUTED, "la"),
         ]
         return text(img, items)
 
@@ -229,11 +309,15 @@ class Renderer:
             ((W // 2, 128), "drone video  →  every player tracked in metres", font("regular", 34), MUTED, "ma"),
             ((24, 1218), "LIVE RADAR", self.f_h, WHITE, "la"),
         ]
+        i = self.icpt.get(f)
         lead = self.leaders(f, 1)
-        if lead:
+        if i is not None:
+            items.append(((1056, 1218), f"dragonfly line {self.secs(i.t_dragonfly)}   vs   chasing {self.secs(i.t_pursuit)}",
+                          self.f_h, DRAGONFLY, "ra"))
+        elif lead:
             v, t = lead[0]
             items.append(((1056, 1218), f"fastest now  #{t}  {v:.1f} km/h", self.f_h, WHITE, "ra"))
-        items.append(((W // 2, 1868), "YOLO11 · ByteTrack · camera-motion compensation · pitch homography",
+        items.append(((W // 2, 1868), "blue: the dragonfly line   ·   dashed: chasing   ·   same defender, same speed",
                       font("regular", 26), MUTED, "ma"))
         return text(img, items)
 

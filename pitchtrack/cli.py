@@ -15,6 +15,7 @@ import numpy as np
 
 from .analyze import perceive, track_and_measure
 from .detect import DetectorConfig, HybridDetector
+from .intercept import analyse as intercepts, highlights, summarise
 from .pitch import Pitch
 from .render import Renderer
 
@@ -73,11 +74,17 @@ def main(argv=None):
         cache.write_bytes(pickle.dumps(P))
     print("pass 1b: track, assign teams, measure", file=sys.stderr)
     a = track_and_measure(P, pitch)
+    print("pass 1c: dragonfly interception what-ifs", file=sys.stderr)
+    pairs = intercepts(a)
     _write_csv(a, out / "tracks.csv")
-    _write_summary(a, out / "summary.txt")
+    _write_intercepts(a, pairs, out / "intercepts.csv")
+    _write_summary(a, out / "summary.txt", summarise(pairs))
+    fly = np.mean([p.t_dragonfly is not None for p in pairs]) if pairs else 0
+    chs = np.mean([p.t_pursuit is not None for p in pairs]) if pairs else 0
+    clip_stat = f"{len(pairs):,} moments on this clip, caught in 3 s: dragonfly line {fly:.0%}, chasing {chs:.0%}"
 
     print("pass 2: render", file=sys.stderr)
-    r = Renderer(a, pitch, credit=args.credit)
+    r = Renderer(a, pitch, credit=args.credit, intercepts=highlights(pairs), clip_stat=clip_stat)
     r.trajectories_png(out / "trajectories.png")
     r.heatmap_png(out / "heatmaps.png")
     cap = cv2.VideoCapture(args.video)
@@ -109,7 +116,20 @@ def _write_csv(a, path: Path) -> None:
                         "" if v is None else f"{v:.1f}", *(f"{r[k]:.0f}" for k in ("x1", "y1", "x2", "y2"))])
 
 
-def _write_summary(a, path: Path) -> None:
+def _write_intercepts(a, pairs, path: Path) -> None:
+    """Every runner/defender what-if, one row each: the data behind the summary percentages."""
+    with path.open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["frame", "time_s", "runner", "runner_team", "defender", "start_m", "angle_deg",
+                    "dragonfly_s", "chasing_s"])
+        for p in pairs:
+            w.writerow([p.frame, f"{p.frame / a.fps:.3f}", p.target, a.names[a.groups[p.target]], p.chaser,
+                        f"{p.start_m:.1f}", f"{p.angle_deg:.0f}",
+                        "" if p.t_dragonfly is None else f"{p.t_dragonfly:.2f}",
+                        "" if p.t_pursuit is None else f"{p.t_pursuit:.2f}"])
+
+
+def _write_summary(a, path: Path, extra: list[str] = ()) -> None:
     res = np.array(a.registration_residual_px, float)
     lines = [
         f"frames: {a.n_frames} @ {a.fps:.0f} fps, tracks kept: {len(np.unique(a.rows['track']))}",
@@ -120,6 +140,7 @@ def _write_summary(a, path: Path) -> None:
     for t in sorted(a.distance_m):
         n = int((a.rows["track"] == t).sum())
         lines.append(f"{t:5d}  {a.names[a.groups.get(t, 0)]:7s}  {n:6d}  {a.distance_m[t]:10.1f}  {a.top_speed_kmh[t]:13.1f}")
+    lines += ["", *extra]
     path.write_text("\n".join(lines) + "\n")
     print("\n".join(lines), file=sys.stderr)
 
