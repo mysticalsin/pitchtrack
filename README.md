@@ -1,22 +1,76 @@
-# PitchTrack
+# PitchTrack: defending like a dragonfly
 
-**Drone video in, every player tracked in metres out.**
+**What happens if a defender hunts like the most successful predator in nature?**
 
-PitchTrack takes a moving top-down drone shot of a football match and produces, for every player:
-an ID that persists over time, a team, a position on the pitch in metres, speed in km/h and
-distance covered. It renders an annotated video with a live top-down radar.
-It also asks a what-if for every runner: could a defender have cut them off by flying a
-[dragonfly's interception line](#dragonfly-interception) instead of chasing, and how much sooner?
+![dragonfly line vs chasing](docs/dragonfly_16x9.jpg)
+
+## The idea
+
+I was watching a match and a defender did what defenders do: he chased. He ran straight at
+where the attacker was, curved in behind him, and never got there.
+
+It made me think of dragonflies. In studies, dragonflies catch their prey up to about 95% of the
+time, which is why they are often called the most successful hunters in nature. And they do not
+chase. A dragonfly predicts where its prey is going, turns onto that collision course, and then
+keeps the prey at a fixed angle in its view. If the angle starts to drift, it turns to cancel it.
+Constant bearing, shrinking distance: contact. Engineers call this proportional navigation;
+guided missiles use the same rule.
+
+So: would a defender who hunts like a dragonfly catch more runners than one who chases?
+To find out I needed every player's real position, in metres, on every frame. So I built that
+first, from 16 seconds of drone footage, and then ran the test.
+
+## The answer: yes, by a lot
 
 ![PitchTrack demo](docs/demo.gif)
 
+In the video, the blue line is the dragonfly line, the dashed line is chasing, from the same
+defender at the same speed, and the X is where the dragonfly line makes contact.
+
+| Runs on this clip | Moments | Dragonfly line | Chasing |
+|---|---|---|---|
+| **All** | 8,562 | **30%** | 18% |
+| Runner coming towards the defender at an angle (<45°) | 743 | **100%** | 55% |
+| Crossing (45 to 135°) | 3,636 | **40%** | 23% |
+| Running away (>135°) | 4,183 | 8% | 8% |
+
+Caught means within 1 m inside 3 s. The dragonfly line catches the runner in about 1.7 times as
+many moments as chasing. Chasing caught a runner the dragonfly line missed in one moment out of
+8,562. Where the runner is simply running away, both strategies give the same answer, as
+geometry says they should; the gain is in every run that comes across the defender.
+
 Full video: [docs/pitchtrack_16x9.mp4](docs/pitchtrack_16x9.mp4)
+
+## How the test works
+
+`pitchtrack/intercept.py` turns the dragonfly rule into a what-if for every runner on the clip. A virtual
+defender starts from a real defender's position, runs at 25 km/h against the runner's **real
+tracked path**, and tries two strategies:
+
+| Strategy | Rule |
+|---|---|
+| Chasing (pure pursuit) | always run straight at where the runner is now |
+| Dragonfly line | 1. **predict**: head for the constant-velocity intercept point<br>2. **lock**: hold the bearing to the runner constant<br>3. **correct**: when the runner turns, turn by 4x the line-of-sight rotation |
+
+Both strategies see only the runner's present position and velocity at each step, never the
+future: the runner's velocity comes from the last 0.5 s only (a test checks that changing later
+positions does not change it). "Caught" means within 1 m inside 3 s. A runner is a player at
+14 km/h or faster; the defender is an opponent who starts 3 to 20 m away (closer is marking, not
+intercepting). Each frame of each such pair is one "moment": 8,562 moments from 123
+runner/defender pairings (632 separate episodes). Percentages are over moments, so a long
+episode counts more than a short one.
+
+When both catch, the dragonfly line is also a little sooner (median 0.10 s, up to 1.5 s).
+
+The video shows one pair per moment, picked where the two strategies differ most, so the picture
+is the clearest case, not a typical one. Every pair is in `outputs/intercepts.csv` and the table
+above is computed from all of them.
+
+## How the players are measured
 
 | Annotated view + radar (16:9) | Phone cut (9:16) |
 |---|---|
 | ![landscape](docs/still_16x9.jpg) | ![vertical](docs/still_9x16.jpg) |
-
-## How it works
 
 ```mermaid
 flowchart LR
@@ -60,7 +114,7 @@ flowchart LR
 8. **Kinematics.** Positions smoothed over 0.3 s; speed from displacement over 0.5 s windows;
    distance along the path sampled at 5 Hz, so position jitter does not add up.
 
-## Results on the sample clip
+## Tracking results on the sample clip
 
 The clip (16.6 s, 2560x1440, 30 fps) shows a goal and the celebration: the pink team sprints
 from the box to the corner flag.
@@ -82,48 +136,6 @@ Outputs (in `outputs/`): `pitchtrack_16x9.mp4`, `pitchtrack_9x16.mp4`, `tracks.c
 (frame, track, team, x/y in metres, speed), `summary.txt`, `trajectories.png`, `heatmaps.png`.
 
 ![trajectories](outputs/trajectories.png)
-
-## Dragonfly interception
-
-![dragonfly line vs chasing](docs/dragonfly_16x9.jpg)
-
-A dragonfly does not fly at where its prey *is*. It predicts where the prey is going, turns onto
-that collision course, and then keeps the prey at a fixed bearing: if the line of sight starts to
-rotate, it turns by a multiple of that rotation. Constant bearing plus shrinking range means
-contact. Engineers call it proportional navigation; guided missiles use the same law.
-
-`pitchtrack/intercept.py` turns this into a what-if for every runner on the clip. A virtual
-defender starts from a real defender's position, runs at 25 km/h against the runner's **real
-tracked path**, and tries two strategies:
-
-| Strategy | Rule |
-|---|---|
-| Chasing (pure pursuit) | always run straight at where the runner is now |
-| Dragonfly line | 1. **predict**: head for the constant-velocity intercept point<br>2. **lock**: hold the bearing to the runner constant<br>3. **correct**: when the runner turns, turn by 4x the line-of-sight rotation |
-
-Both strategies see only the runner's present position and velocity at each step, never the
-future: the runner's velocity comes from the last 0.5 s only (a test checks that changing later
-positions does not change it). "Caught" means within 1 m inside 3 s. A runner is a player at
-14 km/h or faster; the defender is an opponent who starts 3 to 20 m away (closer is marking, not
-intercepting). Each frame of each such pair is one "moment": 8,562 moments from 123
-runner/defender pairings (632 separate episodes). Percentages are over moments, so a long
-episode counts more than a short one.
-
-| Runs on this clip | Moments | Dragonfly line | Chasing | Only the dragonfly line |
-|---|---|---|---|---|
-| All | 8,562 | 30% | 18% | 12% |
-| Runner coming towards the defender (<45°) | 743 | 100% | 55% | 44% |
-| Crossing (45 to 135°) | 3,636 | 40% | 23% | 18% |
-| Running away (>135°) | 4,183 | 8% | 8% | 1% |
-
-Chasing caught a runner the dragonfly line missed in one moment out of 8,562. When both catch, the dragonfly
-line is a little sooner (median 0.10 s, up to 1.5 s). The real gain is the runs chasing never
-closes: a runner coming at a defender at an angle turns a chaser into a tail-chaser at equal
-speed, while the dragonfly line cuts across. Running away, geometry gives both the same answer.
-
-The video shows one pair per moment, picked where the two strategies differ most, so the picture
-is the clearest case, not a typical one. Every pair is in `outputs/intercepts.csv` and the table
-above is computed from all of them.
 
 ## Run it
 
@@ -151,7 +163,8 @@ click the landmarks it asks for, then check the overlay with `tools/check_calibr
 - The ball is small and often missed from this height; it is shown only when detected.
 - Pitch width is measured from one touchline (about 74.5 m); positions along the width beyond
   the penalty area depend on it.
-- Tested on one 16-second clip. Numbers above describe that clip, not a benchmark.
+- Tested on one 16-second clip. Numbers above describe that clip, not a benchmark. The dragonfly
+  result is a strong hint worth testing on full matches, not a proven coaching rule.
 - The interception what-if assumes a defender at a constant 25 km/h with instant turns and no
   acceleration, and treats the runner's tracked path as given (the runner does not react).
   It compares two strategies fairly; it does not say what a real defender should have done.
@@ -166,6 +179,11 @@ click the landmarks it asks for, then check the overlay with `tools/check_calibr
 - [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics) (AGPL-3.0) for detection and
   its ByteTrack implementation. ByteTrack: Zhang et al., ECCV 2022.
 - [supervision](https://github.com/roboflow/supervision), OpenCV, scikit-learn.
+- Dragonfly hunting: S. A. Combes et al., *Linking biomechanics and ecology through predator-prey
+  interactions: flight performance of dragonflies and their prey*, J. Exp. Biol. 215 (2012), and
+  *Capture success and efficiency of dragonflies pursuing different types of prey*, Integr. Comp.
+  Biol. 53 (2013). The often-quoted 90 to 97% success comes from such enclosure studies with small
+  prey; success drops with larger prey.
 
 PitchTrack's own code is MIT licensed. It depends on Ultralytics, which is AGPL-3.0: check what
 that means for your use before you ship it in a product.
