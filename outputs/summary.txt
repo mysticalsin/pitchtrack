@@ -34,3 +34,12 @@ track  group    frames  distance_m  top_speed_kmh
    30  Yellow      130         8.1            7.6
    31  Pink         48         1.2            3.4
    32  Pink         31         2.9           14.3
+
+dragonfly intercept (what-if): 8562 moments (runner/defender pair x frame) from 123 runner/defender pairings, defender at 25 km/h, caught = within 1 m inside 3 s
+  runs                    moments   dragonfly   chasing   only dragonfly
+  all                        8562         30%       18%              12%
+  towards the defender <45°   743        100%       55%              44%
+  crossing 45-135°           3636         40%       23%              18%
+  away >135°                 4183          8%        8%               1%
+  when both catch: dragonfly 0.10 s sooner (median), up to 1.53 s
+  caught by chasing but missed by the dragonfly line: 1 moments
