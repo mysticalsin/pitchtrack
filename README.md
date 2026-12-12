@@ -137,7 +137,26 @@ Outputs (in `outputs/`): `pitchtrack_16x9.mp4`, `pitchtrack_9x16.mp4`, `tracks.c
 
 ![trajectories](outputs/trajectories.png)
 
-## Run it
+## Run it in the browser (PitchTrack Studio)
+
+```bash
+python -m pitchtrack.web          # then open http://127.0.0.1:8765
+```
+
+Bring your own clip (drop it on the page, pick a file, or paste a path on your machine), click the
+penalty-area and six-yard-box corners on the first frame, check the regulation markings drawn
+back onto the frame, and press Start. Every frame streams to the page as it is processed: the
+detections, the pitch lines the camera registration found, and a radar in metres; then the final
+render streams the same way. Results, both videos and every file are on the same page.
+
+It runs on your computer only (127.0.0.1), with no extra dependencies. "Live" means watching the
+processing as it happens: detection runs at under 1 frame per second on a laptop CPU, so it does
+not keep up with a live camera. The sample clip with its stock calibration reuses saved
+detections and renders in about a minute. Design notes: [DESIGN.md](DESIGN.md).
+
+![PitchTrack Studio, live detection](docs/studio_live.jpg)
+
+## Run it from the command line
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
