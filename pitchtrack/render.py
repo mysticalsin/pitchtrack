@@ -230,8 +230,8 @@ class Renderer:
         card(img, 32, 826, 1888, 1050)
         items = [
             ((32, 28), "PITCHTRACK", self.f_title, WHITE, "la"),
-            ((290, 34), "player tracking from drone video  ·  YOLO11 + colour segmentation  ·  ByteTrack  ·  "
-                        "pitch homography  ·  dragonfly interception", self.f_sub, MUTED, "la"),
+            ((290, 34), "what if defenders hunted like dragonflies?   ·   every player tracked in metres from "
+                        "drone video", self.f_sub, MUTED, "la"),
             ((1888, 40), f"t = {f / self.a.fps:4.1f} s", self.f_h, WHITE, "ra"),
             ((1322, 116), "LIVE RADAR", self.f_h, WHITE, "la"),
             ((1870, 120), "top-down, in metres", self.f_row, MUTED, "ra"),
@@ -306,7 +306,7 @@ class Renderer:
         img[1262:1262 + rh, 20:1060] = cv2.resize(rad, (1040, rh), interpolation=cv2.INTER_AREA)
         items = [
             ((W // 2, 40), "PITCHTRACK", font("bold", 72), WHITE, "ma"),
-            ((W // 2, 128), "drone video  →  every player tracked in metres", font("regular", 34), MUTED, "ma"),
+            ((W // 2, 128), "what if defenders hunted like dragonflies?", font("regular", 34), MUTED, "ma"),
             ((24, 1218), "LIVE RADAR", self.f_h, WHITE, "la"),
         ]
         i = self.icpt.get(f)
