@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PitchTrack Studio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>PITCHTRACK <span>STUDIO</span></h1>
+    <p>What if defenders hunted like dragonflies? Bring a drone clip and watch it work.</p>
+  </div>
+  <ol class="rail" id="rail">
+    <li data-step="clip" class="current"><b>1</b> Clip</li>
+    <li data-step="calibrate"><b>2</b> Calibrate</li>
+    <li data-step="run"><b>3</b> Run</li>
+    <li data-step="results"><b>4</b> Results</li>
+  </ol>
+</header>
+
+<main>
+  <!-- 1 CLIP -->
+  <section class="card" id="step-clip">
+    <h2>1 · Choose a clip</h2>
+    <p class="muted">A near-vertical drone shot with one penalty area in view works best.</p>
+    <div class="clip-grid">
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="video/*" hidden>
+        <strong>Drop a video here</strong>
+        <span class="muted">or click to choose a file (.mp4, .mov, .m4v, .avi, .mkv, .webm)</span>
+        <div class="bar" id="upbar" hidden><i></i></div>
+        <span class="muted small" id="uptext"></span>
+      </label>
+      <div class="stack">
+        <form id="pathform" class="field">
+          <span>Or paste a path on this Mac</span>
+          <div class="row">
+            <input id="path" placeholder="/Users/you/Movies/match.mp4" autocomplete="off">
+            <button class="ghost" type="submit">Use file</button>
+          </div>
+        </form>
+        <div id="sample-box" hidden>
+          <span class="muted">Or try it now</span>
+          <button id="use-sample" class="ghost wide">Use the sample clip (goal + celebration, 16.6 s)</button>
+        </div>
+      </div>
+    </div>
+    <p class="error" id="clip-err" hidden></p>
+    <div id="clip-info" class="clip-info" hidden></div>
+  </section>
+
+  <!-- 2 CALIBRATE -->
+  <section class="card" id="step-calibrate" hidden>
+    <h2>2 · Show me the pitch</h2>
+    <p class="muted">Click each landmark on the frame in turn. These corners have regulation sizes, which turns pixels into metres. Skip any you cannot see; 4 is the minimum, 6 or more is better.</p>
+    <div class="cal-grid">
+      <div class="frame-wrap" id="frame-wrap">
+        <img id="frame" alt="first frame of the clip">
+        <svg id="marks"></svg>
+        <img id="overlay" alt="calibration check" hidden>
+      </div>
+      <aside class="cal-side">
+        <svg id="diagram" viewBox="-24 -3 48 23" aria-label="where the landmark is"></svg>
+        <p class="now">Click: <strong id="now-name">-</strong></p>
+        <ol id="lm-list" class="lm-list"></ol>
+        <div class="row">
+          <button class="ghost" id="skip">Skip</button>
+          <button class="ghost" id="undo">Undo</button>
+          <button class="ghost" id="reset">Reset</button>
+        </div>
+        <button class="ghost wide" id="stock" hidden>Use the stock calibration</button>
+        <label class="field">
+          <span>Pitch width, touchline to touchline (m)</span>
+          <input id="width" type="number" min="40" max="100" step="0.5" value="68">
+        </label>
+        <button class="ghost wide" id="check" disabled>Check: draw the pitch back on</button>
+        <p class="small" id="cal-msg"></p>
+        <button class="primary wide" id="to-run" disabled>Next: run it</button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 3 RUN -->
+  <section class="card" id="step-run" hidden>
+    <h2>3 · Run</h2>
+    <div class="run-opts" id="run-opts">
+      <label class="field">
+        <span>Seconds to process (empty = all <b id="clip-secs"></b>)</span>
+        <input id="max-s" type="number" min="1" step="1" placeholder="all">
+      </label>
+      <label class="field">
+        <span>Dragonfly test: defender speed (km/h)</span>
+        <input id="kmh" type="number" min="10" max="40" step="0.1" value="25.2">
+      </label>
+      <label class="check" id="cache-opt" hidden>
+        <input type="checkbox" id="use-cache" checked>
+        <span>Reuse the sample's saved detections (renders in about a minute). Untick to watch detection live (under 1 frame per second on a laptop CPU).</span>
+      </label>
+      <button class="primary" id="start">Start</button>
+    </div>
+    <p class="error" id="run-err" hidden></p>
+    <div class="live-grid" id="live" hidden>
+      <div class="live-view">
+        <span class="pill" id="live-pill">● LIVE</span>
+        <img id="live-img" alt="live processing view">
+        <p class="muted small" id="live-cap"></p>
+      </div>
+      <aside class="status">
+        <ol class="stages" id="stages">
+          <li data-s="detect">Detect players + register the pitch</li>
+          <li data-s="track">Track, teams, speeds</li>
+          <li data-s="intercept">Dragonfly test</li>
+          <li data-s="render">Render the videos</li>
+        </ol>
+        <div class="bar big" id="bar"><i></i></div>
+        <dl class="nums">
+          <dt>Frame</dt><dd id="n-frame">-</dd>
+          <dt>Speed</dt><dd id="n-fps">-</dd>
+          <dt>Left</dt><dd id="n-eta">-</dd>
+          <dt>Elapsed</dt><dd id="n-el">-</dd>
+        </dl>
+        <button class="ghost wide" id="cancel">Cancel</button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 4 RESULTS -->
+  <section class="card" id="step-results" hidden>
+    <h2>4 · Results</h2>
+    <div class="headline" id="headline"></div>
+    <div class="videos">
+      <figure><video id="v16" controls playsinline></video><figcaption>16:9 with radar</figcaption></figure>
+      <figure class="tall"><video id="v9" controls playsinline></video><figcaption>9:16 for phones</figcaption></figure>
+    </div>
+    <div class="imgs">
+      <figure><img id="traj" alt="trajectories"><figcaption>Every player's path</figcaption></figure>
+      <figure><img id="heat" alt="heatmaps"><figcaption>Where each team spent its time</figcaption></figure>
+    </div>
+    <h3>Summary</h3>
+    <pre id="summary"></pre>
+    <h3>Downloads</h3>
+    <ul class="downloads" id="downloads"></ul>
+    <button class="ghost" id="again">Run another clip</button>
+  </section>
+</main>
+<footer class="muted small">Runs on this computer only (127.0.0.1). Footage you add never leaves it.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

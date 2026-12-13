@@ -10,3 +10,4 @@ outputs/*.mp4
 outputs/report.*
 outputs/stdout.txt
 outputs/stderr.txt
+runs/

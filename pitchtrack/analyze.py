@@ -56,7 +56,8 @@ class Perception:
 
 
 def perceive(video: str, pitch: Pitch, detector: HybridDetector, max_frames: int | None = None,
-             progress=None) -> Perception:
+             progress=None, on_frame=None) -> Perception:
+    """on_frame(f, total, frame, H, boxes, positions_m), if given, is called after each frame."""
     cap = cv2.VideoCapture(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -103,6 +104,8 @@ def perceive(video: str, pitch: Pitch, detector: HybridDetector, max_frames: int
         prev_boxes = xyxy
         if progress:
             progress(f, total, len(xyxy))
+        if on_frame:
+            on_frame(f, total, frame, H, xyxy, pos)
         f += 1
         ok, frame = cap.read()
     cap.release()

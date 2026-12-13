@@ -68,10 +68,12 @@ def card(img, x1, y1, x2, y2, colour=CARD, r=14):
 
 class Renderer:
     def __init__(self, a: Analysis, pitch: Pitch, trail_s: float = 2.0, credit: str = "",
-                 intercepts: dict[int, Intercept] | None = None, clip_stat: str = ""):
+                 intercepts: dict[int, Intercept] | None = None, clip_stat: str = "",
+                 defender_kmh: float = 25.2):
         self.a, self.p = a, pitch
         self.icpt = intercepts or {}
         self.clip_stat = clip_stat
+        self.defender_kmh = defender_kmh
         self.trail = int(trail_s * a.fps)
         self.credit = credit
         self.radar = Radar(pitch, px_per_m=10)
@@ -247,7 +249,7 @@ class Renderer:
             y += 36
         cv2.line(img, (1322, 656), (1870, 656), (60, 56, 52), 1, cv2.LINE_AA)
         items += [((1322, 668), "DRAGONFLY INTERCEPT", self.f_h, WHITE, "la"),
-                  ((1870, 672), "what-if, defender at 25 km/h", self.f_small, MUTED, "ra")]
+                  ((1870, 672), f"what-if, defender at {self.defender_kmh:.0f} km/h", self.f_small, MUTED, "ra")]
         i = self.icpt.get(f)
         if i is not None:
             cv2.circle(img, (1334, 718), 9, self.colour(i.chaser), -1, cv2.LINE_AA)
